@@ -1,0 +1,154 @@
+name: "Samurai RDP"
+
+on:
+  workflow_dispatch:
+  push:
+
+jobs:
+  samurai-rdp:
+    runs-on: windows-2022
+    timeout-minutes: 360
+    steps:
+      - name: Iniciar Samurai RDP
+        shell: pwsh
+        run: |
+          Write-Host "Configurando Windows..." -ForegroundColor Cyan
+
+          # 1. Habilitar RDP e Audio
+          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -Name "fDenyTSConnections" -Value 0
+          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' -Name "UserAuthentication" -Value 0
+          Enable-NetFirewallRule -DisplayGroup "Remote Desktop" -ErrorAction SilentlyContinue
+          Set-Service -Name "Audiosrv" -StartupType Automatic -ErrorAction SilentlyContinue
+          Start-Service -Name "Audiosrv" -ErrorAction SilentlyContinue
+
+          # 2. Configurar Senha do Usuario
+          $pw = "Samurai@2026!"
+          net user runneradmin "$pw" /add /y 2>$null
+          net user runneradmin "$pw" 2>$null
+          net localgroup administrators runneradmin /add 2>$null
+
+          # 3. Baixar e Aplicar Wallpaper Samurai 4K
+          $wp = "C:\Windows\Web\Wallpaper\Windows\img0.jpg"
+          try {
+            Invoke-WebRequest -Uri "https://images.wallpapersden.com/image/download/samurai-moon-night-4k_bWhlaGqUmZqaraWkpJRmbmdlrWZlbWU.jpg" -OutFile $wp -UseBasicParsing
+            Set-ItemProperty -Path 'HKCU:\Control Panel\Desktop' -Name Wallpaper -Value $wp
+            rundll32.exe user32.dll,UpdatePerUserSystemParameters 1, True
+          } catch {}
+
+          # 4. Instalar Google Chrome
+          try {
+            $ch = "$env:TEMP\chrome.exe"
+            Invoke-WebRequest -Uri "https://dl.google.com/chrome/install/latest/chrome_installer.exe" -OutFile $ch -UseBasicParsing
+            Start-Process $ch -ArgumentList "/silent /install" -Wait
+          } catch {}
+
+          # 5. Criar 24 Aplicativos e Jogos na Area de Trabalho
+          $desk = "C:\Users\Public\Desktop"
+          $wsh = New-Object -ComObject WScript.Shell
+          $chrome = "C:\Program Files\Google\Chrome\Application\chrome.exe"
+          if (-not (Test-Path $chrome)) { $chrome = "C:\Program Files (x86)\Google\Chrome\Application\chrome.exe" }
+
+          # Limpar Bloatware indesejado
+          Get-ChildItem -Path $desk -Include "*.lnk","*.url" -Recurse | Where-Object { $_.Name -match "Unity|Epic|Firefox|R 4|Roblox" } | Remove-Item -Force -ErrorAction SilentlyContinue
+
+          # BlueStacks 5
+          try {
+            $bs = "$desk\BlueStacks 5.exe"
+            Invoke-WebRequest -Uri "https://ak-build.bluestacks.com/nxt_con/nxt_mac/installer/nxt_mac_x64/BlueStacksMicroInstaller.exe" -OutFile $bs -UseBasicParsing
+            Start-Process $bs -ArgumentList "--defaultPath -s" -ErrorAction SilentlyContinue
+          } catch {}
+
+          # Steam
+          try {
+            $st = "$env:TEMP\steam.exe"
+            Invoke-WebRequest -Uri "https://cdn.akamai.steamstatic.com/client/installer/SteamSetup.exe" -OutFile $st -UseBasicParsing
+            Start-Process $st -ArgumentList "/S" -Wait
+          } catch {}
+
+          # Discord
+          try {
+            $dc = "$desk\Discord Instalador.exe"
+            Invoke-WebRequest -Uri "https://dl.discordapp.net/distro/app/stable/win/x86/DiscordSetup.exe" -OutFile $dc -UseBasicParsing
+            Start-Process $dc -ArgumentList "-s" -ErrorAction SilentlyContinue
+          } catch {}
+
+          # Apps Web e Jogos Prontos
+          $apps = @{
+            "Stardesk (Pronto para Usar)" = "https://stardesk.net/app"
+            "YouTube"                     = "https://www.youtube.com"
+            "Spotify"                     = "https://open.spotify.com"
+            "WhatsApp"                    = "https://web.whatsapp.com"
+            "Twitch"                      = "https://www.twitch.tv"
+            "GeForce NOW (Cloud Gaming)"  = "https://play.geforcenow.com"
+            "Xbox Cloud Gaming"           = "https://www.xbox.com/play"
+            "Poki Jogos Online"           = "https://poki.com"
+            "1v1.LOL (Battle Royale)"     = "https://1v1.lol"
+            "Krunker.io (FPS 3D)"         = "https://krunker.io"
+            "RetroArch (Jogos Retro)"     = "https://web.retroarch.com"
+            "Friv Jogos"                  = "https://www.friv.com"
+            "Telegram Web"                = "https://web.telegram.org/k/"
+            "TikTok"                      = "https://www.tiktok.com"
+            "Netflix"                     = "https://www.netflix.com"
+            "Instagram"                   = "https://www.instagram.com"
+            "Google Drive"                = "https://drive.google.com"
+            "Speedtest (10 Gbps)"         = "https://www.speedtest.net"
+            "SoundCloud"                  = "https://soundcloud.com"
+          }
+          foreach ($k in $apps.Keys) {
+            try {
+              $lnk = $wsh.CreateShortcut("$desk\$k.lnk")
+              $lnk.TargetPath = $chrome
+              $lnk.Arguments = "--app=$($apps[$k]) --start-maximized"
+              $lnk.Save()
+            } catch {}
+          }
+
+          # 6. Instalar AnyDesk Oficial
+          Write-Host "Instalando AnyDesk..." -ForegroundColor Cyan
+          $ad = "C:\AnyDesk\AnyDesk.exe"
+          $adFile = "$env:TEMP\AnyDesk.exe"
+          Invoke-WebRequest -Uri "https://download.anydesk.com/AnyDesk.exe" -OutFile $adFile -UseBasicParsing
+          Start-Process $adFile -ArgumentList "--install C:\AnyDesk --start-with-win --silent"
+
+          for ($i = 0; $i -lt 30 -and -not (Test-Path $ad); $i++) { Start-Sleep -Seconds 2 }
+          if (-not (Test-Path $ad)) {
+            $ad = "$env:ProgramFiles (x86)\AnyDesk\AnyDesk.exe"
+            if (-not (Test-Path $ad)) { $ad = "$env:ProgramFiles\AnyDesk\AnyDesk.exe" }
+          }
+
+          Start-Sleep -Seconds 8
+          Set-Service -Name "AnyDesk" -StartupType Automatic -ErrorAction SilentlyContinue
+          Start-Service -Name "AnyDesk" -ErrorAction SilentlyContinue
+
+          cmd.exe /c "echo $pw | `"$ad`" --set-password"
+          Start-Sleep -Seconds 5
+
+          $id = ""
+          for ($i = 0; $i -lt 15 -and -not $id; $i++) {
+            $id = (& $ad --get-id | Out-String).Trim()
+            if (-not $id) { Start-Sleep -Seconds 3 }
+          }
+
+          if (-not $id -and (Test-Path "$env:ProgramData\AnyDesk\system.conf")) {
+            $m = (Get-Content "$env:ProgramData\AnyDesk\system.conf" | Select-String "ad.anynet.id=(\d+)")
+            if ($m) { $id = $m.Matches.Groups[1].Value }
+          }
+
+          Start-Process $ad -ArgumentList "--tray" -WindowStyle Hidden -ErrorAction SilentlyContinue
+
+          Write-Host ""
+          Write-Host "==========================================" -ForegroundColor Green
+          Write-Host "   SAMURAI RDP PRONTO PARA CONECTAR!      " -ForegroundColor Green
+          Write-Host "==========================================" -ForegroundColor Green
+          Write-Host "ID ANYDESK : $id" -ForegroundColor Yellow
+          Write-Host "SENHA      : $pw" -ForegroundColor Yellow
+          Write-Host "==========================================" -ForegroundColor Green
+          Write-Host ""
+
+          # 7. Manter Online por 345 minutos (5h45m)
+          Write-Host "PC ONLINE! Mantendo conexao ativa..." -ForegroundColor Green
+          $limite = (Get-Date).AddMinutes(345)
+          while ((Get-Date) -lt $limite) {
+            Start-Sleep -Seconds 60
+            Write-Host "Samurai RDP Online..."
+          }
